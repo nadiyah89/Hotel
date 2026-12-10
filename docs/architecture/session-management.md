@@ -1,0 +1,7 @@
+# Task 3E session management
+
+Staff JWT access tokens expire after five minutes. Each protected request validates signature, issuer, audience, expiry, Identity account status, security stamp, live session, MFA for Super Admin, and current membership. Use cases recheck the requested organization or property. The seven-day HttpOnly refresh cookie rotates on refresh; a matching CSRF cookie and header are required. Only a replay with the correct CSRF secret revokes the whole session. Logout and logout-all revoke sessions server-side. Refresh secrets are stored only as hashes.
+
+Customer routes use only the FirebaseCustomer scheme. Firebase Admin verifies the ID token with revocation checking; the phone UID is resolved to the local Customer. The mobile app obtains a fresh ID token on restart and restores `/api/v1/customer/session`. A rejected session (401/403) signs out locally. A network failure remains retryable. Logout clears Firebase's local session. The default app build is a labelled simulated preview and cannot create an authenticated session.
+
+Limitations: staff credentials, refresh sessions, customer profiles and audit records remain process-local. An API restart invalidates staff sessions and loses local customer profiles. The staff web shell still has no login UI or browser-side token restoration. Real Firebase expiry, revocation and phone sign-in require the configured Firebase test project and were not exercised locally. No SQL persistence or production SMS is configured.

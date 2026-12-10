@@ -1,0 +1,41 @@
+**/bin/
+**/obj/
+**/.dart_tool/
+**/build/
+**/.flutter-plugins*
+**/.idea/
+**/.vscode/
+**/*.user
+**/*.suo
+**/.env
+**/.env.*
+**/appsettings.Local.json
+**/appsettings.*.local.json
+**/key.properties
+**/*.jks
+**/*.keystore
+**/*service-account*.json
+**/google-services.json
+**/GoogleService-Info.plist
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+secrets/
+secrets.json
+*.pem
+*.p12
+*.pfx
+
+# Firebase credentials
+firebase-adminsdk-*.json
+
+# IDE and OS
+.vs/
+.DS_Store
+Thumbs.db
+
+# Logs and temporary files
+*.log
+*.tmp

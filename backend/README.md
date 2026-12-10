@@ -1,0 +1,20 @@
+# Backend
+
+`SharannOS.V1.sln` targets .NET 10. Build with `dotnet build SharannOS.V1.sln`; run focused security checks with `dotnet test tests/SharannOS.SecurityTests/SharannOS.SecurityTests.csproj`.
+
+- **Domain:** business entities and rules; no project references.
+- **Application:** use cases and contracts; references Domain.
+- **Infrastructure:** future persistence and external adapters; references Application and Domain.
+- **Api:** HTTP composition and endpoints; references Application and Infrastructure.
+
+In Development, run `dotnet run --project SharannOS.Api --launch-profile http`. Swagger opens automatically at `http://localhost:5086/swagger` and documents tenancy, catalog, inventory, booking, stay, finance and both authentication schemes. Set `Swagger__OpenBrowser=false` to suppress the tab. The API health route remains public. Staff routes require a valid bearer token and current membership. Customer routes require a verified Firebase phone ID token. Public availability returns data only for active published properties. Swagger is unavailable outside Development.
+
+For the Firebase test project, set `FirebaseCustomer__ProjectId` and provide Google Application Default Credentials for that project outside this repository (for example through `GOOGLE_APPLICATION_CREDENTIALS`). Firebase Admin checks token revocation. Missing configuration rejects customer tokens but does not prevent Swagger or staff routes from starting. Configure test phone numbers and fixed OTPs only in Firebase Console; no OTP or service-account JSON belongs in source. `POST /api/v1/customer/session` restores or creates the local profile from the verified UID and phone number. Customer storage remains process-local until persistence is implemented.
+
+Storage is empty and process-local. It does not connect to SQL Server, seed users or survive a restart. Domain and Application enforce active memberships, organization isolation, property assignments, audited Super Admin access, booking ownership, valid catalog relationships and room-type capacity. Multi-night holds are atomic; Pay at Hotel commits the reservation, while expired holds release it. Physical room assignment is separate from room-type inventory. Booking creation requires an approved tax/charge quote provider and hold duration; the default adapters reject creation until configured. Online confirmation has no API until verified payment integration exists.
+
+Finance keeps customer room payments, subscription records, booking fees and refunds separate. Payment capture, provider events, subscription activation/invoicing, booking-fee accrual, settlement, reconciliation writes and refund submission are disabled pending approved integrations and commercial rules. An unpriced subscription plan draft can be recorded by Super Admin. See `../docs/architecture/finance-foundation.md`.
+
+Staff Identity uses an in-memory credential store linked by GUID to the domain `StaffUser`. No account is seeded and there is no public staff registration. Set `StaffJwt__Issuer`, `StaffJwt__Audience` and a secret `StaffJwt__SigningKey` (at least 32 UTF-8 bytes) in environment or a secrets manager; without these, login returns 503 while Swagger remains available. Set `StaffAuth__AllowedOrigin` to the exact staff web origin when it differs from the API origin. Browser refresh requires HTTPS, a Secure HttpOnly refresh cookie, a CSRF cookie and matching `X-CSRF-Token` header. See `../docs/architecture/staff-identity-foundation.md`.
+
+For local initial Super Admin setup, run the API with the HTTPS profile and `--operator-console` after the signing configuration is set: `dotnet run --project SharannOS.Api --launch-profile https -- --operator-console`. The interactive console prompts for email, display name and a hidden password; it also supports account activation/deactivation and MFA reset. It is not an HTTP endpoint. The account must enroll TOTP before receiving a staff session. This process-local setup disappears when the API exits; production provisioning requires durable Identity/MFA storage and controlled operator access. See `../docs/architecture/super-admin-provisioning.md`.
