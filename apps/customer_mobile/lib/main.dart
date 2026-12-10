@@ -1,15 +1,33 @@
 import 'package:flutter/material.dart';
 import 'customer_auth.dart';
+import 'customer_journey.dart';
+import 'mock_customer_repositories.dart';
+import 'api_customer_repositories.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
     await initializeCustomerFirebase();
-    runApp(const CustomerApp());
+    runApp(
+      CustomerJourneyApp(
+        repositories: firebaseTestMode
+            ? createFirebaseCustomerRepositories()
+            : createMockCustomerRepositories(),
+      ),
+    );
   } catch (error) {
-    runApp(MaterialApp(home: Scaffold(body: Center(child: Text(
-      'Firebase test configuration error: $error', textAlign: TextAlign.center,
-    )))));
+    runApp(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: Text(
+              'Firebase test configuration error: $error',
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -74,7 +92,10 @@ class _CustomerShellState extends State<CustomerShell> {
   }
 
   Future<void> restoreSession() async {
-    setState(() { busy = true; authError = null; });
+    setState(() {
+      busy = true;
+      authError = null;
+    });
     try {
       final restored = await auth!.restore();
       if (mounted) setState(() => session = restored);
@@ -87,23 +108,51 @@ class _CustomerShellState extends State<CustomerShell> {
 
   Future<void> sendCode() async {
     if (!RegExp(r'^\+[1-9]\d{6,14}$').hasMatch(phone.text.trim())) {
-      setState(() => authError = 'Enter a phone number in +countrycode format.');
+      setState(
+        () => authError = 'Enter a phone number in +countrycode format.',
+      );
       return;
     }
-    setState(() { busy = true; authError = null; });
+    setState(() {
+      busy = true;
+      authError = null;
+    });
     try {
-      await auth!.sendCode(phone.text.trim(),
-        onCodeSent: () { if (mounted) setState(() { codeSent = true; busy = false; }); },
-        onError: (message) { if (mounted) setState(() { authError = message; busy = false; }); },
+      await auth!.sendCode(
+        phone.text.trim(),
+        onCodeSent: () {
+          if (mounted) {
+            setState(() {
+              codeSent = true;
+              busy = false;
+            });
+          }
+        },
+        onError: (message) {
+          if (mounted) {
+            setState(() {
+              authError = message;
+              busy = false;
+            });
+          }
+        },
         onAutoVerified: restoreSession,
       );
     } catch (error) {
-      if (mounted) setState(() { authError = error.toString(); busy = false; });
+      if (mounted) {
+        setState(() {
+          authError = error.toString();
+          busy = false;
+        });
+      }
     }
   }
 
   Future<void> verifyCode() async {
-    setState(() { busy = true; authError = null; });
+    setState(() {
+      busy = true;
+      authError = null;
+    });
     try {
       final verified = await auth!.verifyCode(otp.text.trim());
       if (mounted) setState(() => session = verified);
@@ -118,7 +167,13 @@ class _CustomerShellState extends State<CustomerShell> {
     setState(() => busy = true);
     try {
       await auth!.logout();
-      if (mounted) setState(() { session = null; codeSent = false; otp.clear(); });
+      if (mounted) {
+        setState(() {
+          session = null;
+          codeSent = false;
+          otp.clear();
+        });
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -161,13 +216,17 @@ class _CustomerShellState extends State<CustomerShell> {
       actions: [
         Padding(
           padding: EdgeInsets.only(right: 12),
-          child: Center(child: Chip(label: Text(firebaseTestMode ? 'FIREBASE TEST' : 'SIMULATED PREVIEW'))),
+          child: Center(
+            child: Chip(
+              label: Text(
+                firebaseTestMode ? 'FIREBASE TEST' : 'SIMULATED PREVIEW',
+              ),
+            ),
+          ),
         ),
       ],
     ),
-    body: selected == 0 || selected == 1
-        ? discovery()
-        : accountPage(),
+    body: selected == 0 || selected == 1 ? discovery() : accountPage(),
     bottomNavigationBar: NavigationBar(
       selectedIndex: selected,
       onDestinationSelected: (value) => setState(() => selected = value),
@@ -192,42 +251,80 @@ class _CustomerShellState extends State<CustomerShell> {
   Widget accountPage() => ListView(
     padding: const EdgeInsets.all(24),
     children: [
-      Text(selected == 2 ? 'Your bookings' : 'Your profile',
-        style: const TextStyle(fontSize: 26, fontFamily: 'serif')),
+      Text(
+        selected == 2 ? 'Your bookings' : 'Your profile',
+        style: const TextStyle(fontSize: 26, fontFamily: 'serif'),
+      ),
       const SizedBox(height: 16),
       if (busy) const LinearProgressIndicator(),
-      if (authError != null) Padding(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        child: Text(authError!, style: const TextStyle(color: Colors.red)),
-      ),
+      if (authError != null)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Text(authError!, style: const TextStyle(color: Colors.red)),
+        ),
       if (authError != null && firebaseTestMode && session == null)
-        OutlinedButton(onPressed: busy ? null : restoreSession,
-          child: const Text('Retry session restoration')),
-      if (!firebaseTestMode) const Card(child: Padding(
-        padding: EdgeInsets.all(16),
-        child: Text('SIMULATED PREVIEW ONLY. Firebase sign-in is disabled; no customer identity or API session is created.'),
-      )) else if (session != null) ...[
+        OutlinedButton(
+          onPressed: busy ? null : restoreSession,
+          child: const Text('Retry session restoration'),
+        ),
+      if (!firebaseTestMode)
+        const Card(
+          child: Padding(
+            padding: EdgeInsets.all(16),
+            child: Text(
+              'SIMULATED PREVIEW ONLY. Firebase sign-in is disabled; no customer identity or API session is created.',
+            ),
+          ),
+        )
+      else if (session != null) ...[
         Text('Verified Firebase customer: ${session!.phoneNumber}'),
         const SizedBox(height: 8),
-        Text(session!.displayName.isEmpty ? 'Profile name not set' : session!.displayName),
-        if (selected == 2) const Padding(
-          padding: EdgeInsets.only(top: 20), child: Text('Bookings will appear here after API integration.'),
+        Text(
+          session!.displayName.isEmpty
+              ? 'Profile name not set'
+              : session!.displayName,
         ),
+        if (selected == 2)
+          const Padding(
+            padding: EdgeInsets.only(top: 20),
+            child: Text('Bookings will appear here after API integration.'),
+          ),
         const SizedBox(height: 20),
-        OutlinedButton(onPressed: busy ? null : logout, child: const Text('Log out')),
+        OutlinedButton(
+          onPressed: busy ? null : logout,
+          child: const Text('Log out'),
+        ),
       ] else ...[
-        const Text('Use a phone number and fixed OTP configured in your Firebase test project.'),
+        const Text(
+          'Use a phone number and fixed OTP configured in your Firebase test project.',
+        ),
         const SizedBox(height: 16),
-        TextField(controller: phone, keyboardType: TextInputType.phone,
-          decoration: const InputDecoration(labelText: 'Test phone number (+countrycode...)')),
+        TextField(
+          controller: phone,
+          keyboardType: TextInputType.phone,
+          decoration: const InputDecoration(
+            labelText: 'Test phone number (+countrycode...)',
+          ),
+        ),
         const SizedBox(height: 12),
-        FilledButton(onPressed: busy ? null : sendCode, child: const Text('Request test OTP')),
+        FilledButton(
+          onPressed: busy ? null : sendCode,
+          child: const Text('Request test OTP'),
+        ),
         if (codeSent) ...[
           const SizedBox(height: 16),
-          TextField(controller: otp, keyboardType: TextInputType.number,
-            decoration: const InputDecoration(labelText: 'OTP from Firebase test configuration')),
+          TextField(
+            controller: otp,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(
+              labelText: 'OTP from Firebase test configuration',
+            ),
+          ),
           const SizedBox(height: 12),
-          FilledButton(onPressed: busy ? null : verifyCode, child: const Text('Verify and sign in')),
+          FilledButton(
+            onPressed: busy ? null : verifyCode,
+            child: const Text('Verify and sign in'),
+          ),
         ],
       ],
     ],

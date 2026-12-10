@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 
 const firebaseTestMode = bool.fromEnvironment('FIREBASE_TEST_MODE');
 const apiBaseUrl = String.fromEnvironment('API_BASE_URL');
+const firebaseTestPhones = String.fromEnvironment('FIREBASE_TEST_PHONES');
 
 Future<void> initializeCustomerFirebase() async {
   if (!firebaseTestMode) return;
@@ -14,8 +15,17 @@ Future<void> initializeCustomerFirebase() async {
   const apiKey = String.fromEnvironment('FIREBASE_API_KEY');
   const appId = String.fromEnvironment('FIREBASE_APP_ID');
   const senderId = String.fromEnvironment('FIREBASE_SENDER_ID');
-  if ([projectId, apiKey, appId, senderId, apiBaseUrl].any((v) => v.isEmpty)) {
-    throw StateError('Firebase test project and API configuration are required.');
+  if ([
+    projectId,
+    apiKey,
+    appId,
+    senderId,
+    apiBaseUrl,
+    firebaseTestPhones,
+  ].any((v) => v.isEmpty)) {
+    throw StateError(
+      'Firebase test project and API configuration are required.',
+    );
   }
   await Firebase.initializeApp(
     options: const FirebaseOptions(
@@ -28,10 +38,16 @@ Future<void> initializeCustomerFirebase() async {
 }
 
 class CustomerSession {
-  const CustomerSession(this.id, this.phoneNumber, this.displayName);
+  const CustomerSession(
+    this.id,
+    this.phoneNumber,
+    this.displayName,
+    this.status,
+  );
   final String id;
   final String phoneNumber;
   final String displayName;
+  final String status;
 }
 
 class FirebaseTestCustomerAuth {
@@ -49,6 +65,10 @@ class FirebaseTestCustomerAuth {
     required void Function(String) onError,
     required void Function() onAutoVerified,
   }) async {
+    if (!firebaseTestPhones.split(',').map((v) => v.trim()).contains(phone)) {
+      onError('Use a phone number configured for this Firebase test project.');
+      return;
+    }
     if (kIsWeb) {
       onError('Firebase test phone sign-in is available in the mobile build.');
       return;
@@ -78,31 +98,41 @@ class FirebaseTestCustomerAuth {
     await _auth.signInWithCredential(
       PhoneAuthProvider.credential(verificationId: id, smsCode: otp),
     );
-    return await restore() ?? (throw StateError('Firebase session was not restored.'));
+    return await restore() ??
+        (throw StateError('Firebase session was not restored.'));
   }
 
   Future<CustomerSession?> restore() async {
     final user = _auth.currentUser;
     if (user == null) return null;
     final token = await user.getIdToken(true);
-    if (token == null || token.isEmpty) throw StateError('Firebase ID token is unavailable.');
+    if (token == null || token.isEmpty) {
+      throw StateError('Firebase ID token is unavailable.');
+    }
     final response = await _client.post(
-      Uri.parse('${apiBaseUrl.replaceAll(RegExp(r"/$"), '')}/api/v1/customer/session'),
+      Uri.parse(
+        '${apiBaseUrl.replaceAll(RegExp(r"/$"), '')}/api/v1/customer/session',
+      ),
       headers: {'Authorization': 'Bearer $token'},
     );
     if (response.statusCode != 200) {
       if (response.statusCode == 401 || response.statusCode == 403) {
         await _auth.signOut();
       }
-      throw StateError('Customer session rejected by the API (${response.statusCode}).');
+      throw StateError(
+        'Customer session rejected by the API (${response.statusCode}).',
+      );
     }
     final data = jsonDecode(response.body) as Map<String, dynamic>;
     return CustomerSession(
       data['id'] as String,
       data['phoneNumber'] as String,
       data['displayName'] as String,
+      data['status'] as String,
     );
   }
+
+  Future<String?> freshIdToken() async => _auth.currentUser?.getIdToken(true);
 
   Future<void> logout() => _auth.signOut();
 }

@@ -58,7 +58,36 @@ class ApiHotelRepository extends HotelRepository {
     return _call('POST','/api/v1/bookings/$id/$suffix');
   }
   @override Future<void> assignRoom(String bookingId,String roomId)=>_call('POST','/api/v1/bookings/$bookingId/room-assignments',body:{'roomId':roomId});
-  @override Future<List<HFinance>> financialForProperty(String propertyId)=>Future.error(UnsupportedError('Scoped finance response mapping requires live authenticated transport. No financial records are fabricated.'));
+  @override Future<HFinance> paymentForBooking(String bookingId) async {
+    final raw=await http.send('GET','/api/v1/bookings/$bookingId/payment');
+    if(raw is! Map) throw StateError('Invalid customer payment response.');
+    final money=raw['amount'];
+    return HFinance(raw['id'].toString(),raw['organizationId'].toString(),raw['propertyId']?.toString(),
+      'CustomerRoomPayment',bookingId,raw['status'].toString(),
+      money is Map?money['currency']?.toString():null,money is Map&&money['amount'] is num?(money['amount'] as num).toDouble():null);
+  }
+  @override Future<List<HFinance>> financialForProperty(String propertyId) async {
+    final result=<HFinance>[];
+    if(_session?.can(HP.bookingFeeRead)==true){
+      final raw=await http.send('GET','/api/v1/properties/$propertyId/booking-fees');
+      if(raw is List) { for(final item in raw.whereType<Map>()) {
+        final money=item['amount'];
+        result.add(HFinance(item['id'].toString(),item['organizationId'].toString(),propertyId,
+          'HotelBookingFee',item['bookingId'].toString(),item['isApprovedRate']==true?'Approved rate':'Unapproved rate',
+          money is Map?money['currency']?.toString():null,money is Map&&money['amount'] is num?(money['amount'] as num).toDouble():null));
+      } }
+    }
+    if(_session?.can(HP.reconcile)==true){
+      final raw=await http.send('GET','/api/v1/properties/$propertyId/finance/ledger');
+      if(raw is List) { for(final item in raw.whereType<Map>()) {
+        final money=item['amount'];
+        result.add(HFinance(item['id'].toString(),item['organizationId'].toString(),propertyId,
+          item['stream'].toString(),item['sourceId'].toString(),item['direction'].toString(),
+          money is Map?money['currency']?.toString():null,money is Map&&money['amount'] is num?(money['amount'] as num).toDouble():null));
+      } }
+    }
+    return result;
+  }
   @override Future<void> addMembership(String userId,String name,String orgId,String role)=>_call('POST','/api/v1/organizations/$orgId/staff-memberships',body:{'staffUserId':userId,'role':role});
   @override Future<void> deactivateMembership(String id)=>_call('POST','/api/v1/staff-memberships/$id/deactivate');
   @override Future<void> assignProperty(String id,String propertyId)=>_call('POST','/api/v1/staff-memberships/$id/property-assignments',body:{'propertyId':propertyId});

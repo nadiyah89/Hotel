@@ -110,7 +110,7 @@ class MockHotelRepository extends HotelRepository {
   @override Future<void> addPolicy(String id,String kind,String text,DateTime from) async { _property(id,HP.propertyEdit); if(!['CheckIn','CheckOut','Cancellation','HouseRules'].contains(kind)||text.trim().isEmpty) throw ArgumentError('Policy kind and text required.'); policies.add(HPolicy(hId(),id,kind,text.trim(),hDay(from))); }
   @override Future<void> submitProperty(String id) async { final p=_property(id,HP.propertySubmit); if(p.publication!='Draft') throw StateError('Only Draft can be submitted.'); p.publication='PendingApproval'; }
   @override Future<void> addType(String id,String name,int occupancy) async { _property(id,HP.inventoryEdit); if(name.trim().isEmpty||occupancy<=0) throw ArgumentError('Name and positive occupancy required.'); types.add(HType(hId(),id,name.trim(),occupancy)); }
-  @override Future<void> addRoom(String typeId,String number) async { final t=_type(typeId,HP.inventoryEdit); if(!t.active||number.trim().isEmpty) throw ArgumentError('Active room type and number required.'); rooms.add(HRoom(hId(),t.propertyId,typeId,number.trim())); }
+  @override Future<void> addRoom(String typeId,String number) async { final t=_type(typeId,HP.inventoryEdit); if(!t.active||number.trim().isEmpty) throw ArgumentError('Active room type and number required.'); if(rooms.any((r)=>r.propertyId==t.propertyId&&r.number.toLowerCase()==number.trim().toLowerCase())) throw StateError('Room number already exists at this property.'); rooms.add(HRoom(hId(),t.propertyId,typeId,number.trim())); }
   @override Future<void> setRoomStatus(String roomId,String status) async {
     final r=_room(roomId,HP.inventoryEdit); if(!['Available','OutOfService','Retired'].contains(status)) throw ArgumentError('Invalid room status.');
     if(status!='Available'&&bookings.any((b)=>b.assigned.contains(roomId)&&b.end.isAfter(base)&&!['Cancelled','Expired'].contains(b.status))) throw StateError('Active assignment prevents status change.');
@@ -148,7 +148,7 @@ class MockHotelRepository extends HotelRepository {
     final maintenance=blocked>capacity?capacity:blocked;
     final existing=inventory.where((d)=>d.typeId==typeId&&d.date==date).firstOrNull;
     if(capacity-manual-maintenance<(existing?.reserved??0)) throw StateError('Blocks and reservations exceed capacity.');
-    if(existing==null) inventory.add(HInventory(typeId,date,capacity,manual,maintenance)); else { existing.capacity=capacity;existing.manual=manual;existing.maintenance=maintenance; }
+    if(existing==null) { inventory.add(HInventory(typeId,date,capacity,manual,maintenance)); } else { existing.capacity=capacity;existing.manual=manual;existing.maintenance=maintenance; }
   }
   @override Future<void> addRate(String typeId,String name,String currency) async { final t=_type(typeId,HP.pricingEdit); if(!t.active||name.trim().isEmpty||currency.length!=3||!RegExp(r'^[A-Za-z]{3}$').hasMatch(currency)) throw ArgumentError('Active type, name and ISO currency required.'); rates.add(HRate(hId(),t.propertyId,typeId,name.trim(),currency.toUpperCase())); }
   @override Future<void> saveNight(String rateId,DateTime date,double amount) async {

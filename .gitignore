@@ -39,3 +39,9 @@ Thumbs.db
 # Logs and temporary files
 *.log
 *.tmp
+
+# Editor and local backup copies
+*.bak
+*.backup
+*.orig
+*~

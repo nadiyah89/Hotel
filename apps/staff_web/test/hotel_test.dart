@@ -21,6 +21,7 @@ void main(){
   test('inventory and assignment enforce capacity and overlap',() async {
     final repo=MockHotelRepository('HotelManager');await repo.enterSample();
     await expectLater(repo.configureInventory(HId.t1,repo.date(2),2,1),throwsStateError);
+    await expectLater(repo.addRoom(HId.t1,'101'),throwsStateError);
     await repo.addMaintenance(repo.rooms.first.id,repo.date(2),repo.date(3),'Sample repair');
     await expectLater(repo.addMaintenance(repo.rooms[1].id,repo.date(2),repo.date(3),'Second repair'),throwsStateError);
     final a=repo.bookings.first,b=repo.bookings[1],room=repo.rooms[1];
@@ -33,7 +34,7 @@ void main(){
   });
   test('booking transitions keep online pending and release cancelled inventory',() async {
     final repo=MockHotelRepository('FrontDesk');await repo.enterSample();
-    final online=repo.bookings[2],payHotel=repo.bookings[3];
+    final online=repo.bookings[2];
     await repo.bookingAction(online.id,'StartOnline');expect(online.status,'PendingOnlinePayment');
     await expectLater(repo.bookingAction(online.id,'ConfirmPayAtHotel'),throwsStateError);
     final before=repo.inventory.firstWhere((d)=>d.typeId==HId.t2&&d.date==repo.date(2)).reserved;
@@ -45,6 +46,22 @@ void main(){
     expect(held.price.total,9600);expect(held.policy.where((p)=>p.kind=='Cancellation'),isNotEmpty);
     expect(before,1);
     await expectLater(manager.createBooking(HBookingInput(HId.customer,HId.p1,HId.t1,HId.r1,manager.date(2),manager.date(4),1,'PayAtHotel',[HGuest('Guest',true)],'key')),throwsStateError);
+  });
+  test('Accounts sees only pending online payment for a known scoped booking',() async {
+    final repo=MockHotelRepository('Accounts');await repo.enterSample();
+    final payment=await repo.paymentForBooking('c0000005-0000-4000-8000-000000000005');
+    expect(payment.status,'Pending');expect(payment.stream,'CustomerRoomPayment');
+    expect((await repo.load()).bookings,isEmpty);
+    await expectLater(repo.paymentForBooking('c0000001-0000-4000-8000-000000000001'),throwsStateError);
+    await expectLater(repo.financialForProperty(HId.p3),throwsStateError);
+  });
+  test('inactive membership and assignment are rejected on every mock access',() async {
+    final repo=MockHotelRepository('HotelManager');final session=await repo.enterSample();
+    session.propertyIds.remove(HId.p1);
+    await expectLater(repo.availability(HId.t1,repo.date(2),repo.date(3)),throwsStateError);
+    session.propertyIds.add(HId.p1);
+    repo.members.firstWhere((m)=>m.id==session.membershipId).active=false;
+    await expectLater(repo.load(),throwsStateError);
   });
   testWidgets('role-specific sidebar, property context and sample indicator',(tester) async {
     tester.view.physicalSize=const Size(1350,900);tester.view.devicePixelRatio=1;
